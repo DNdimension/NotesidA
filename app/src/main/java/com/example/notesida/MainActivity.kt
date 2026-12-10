@@ -56,6 +56,11 @@ class MainActivity : ComponentActivity() {
                         onRequestExactAlarm = ::openExactAlarmSettings,
                         onToggleService = ::toggleService,
                         onCompleteNote = { id -> completeNote(repo, id) },
+                        onUndoNote = { id -> undoNote(repo, id) },
+                        onUpdateNote = { id, title, content, reminderAt ->
+                            updateNote(repo, id, title, content, reminderAt)
+                        },
+                        onToggleFloating = { id, floating -> repo.setFloating(id, floating) },
                         onDeleteNote = { id -> deleteNote(repo, id) },
                         onClearCompleted = { repo.clearCompleted() },
                         modifier = Modifier.padding(innerPadding)
@@ -118,6 +123,24 @@ class MainActivity : ComponentActivity() {
         val note = repo.find(id) ?: return
         ReminderScheduler.cancel(this, note)
         repo.markDone(id)
+    }
+
+    /** 撤销完成后重新回到悬浮列表；若提醒时间还未到，则恢复闹钟。 */
+    private fun undoNote(repo: NoteRepository, id: String) {
+        repo.markUndone(id)
+        repo.find(id)?.let { ReminderScheduler.schedule(this, it) }
+    }
+
+    /** 保存便签编辑内容，并按新的提醒时间重新安排闹钟。 */
+    private fun updateNote(
+        repo: NoteRepository,
+        id: String,
+        title: String,
+        content: String,
+        reminderAt: Long
+    ) {
+        repo.updateDetails(id, title, content, reminderAt)
+        repo.find(id)?.let { ReminderScheduler.schedule(this, it) }
     }
 
     private fun deleteNote(repo: NoteRepository, id: String) {

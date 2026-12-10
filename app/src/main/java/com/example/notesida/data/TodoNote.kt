@@ -15,6 +15,7 @@ enum class NoteSide { LEFT, RIGHT }
  * @param side        停靠在屏幕左侧还是右侧
  * @param y           竖直位置（像素），用于恢复拖动后的位置
  * @param done        是否已完成
+ * @param floating    是否在悬浮窗中显示
  */
 data class TodoNote(
     val id: String,
@@ -23,7 +24,8 @@ data class TodoNote(
     val reminderAt: Long,
     val side: NoteSide,
     val y: Int,
-    val done: Boolean = false
+    val done: Boolean = false,
+    val floating: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -33,6 +35,7 @@ data class TodoNote(
         put("side", side.name)
         put("y", y)
         put("done", done)
+        put("floating", floating)
     }
 
     companion object {
@@ -44,7 +47,8 @@ data class TodoNote(
             side = runCatching { NoteSide.valueOf(json.optString("side", "LEFT")) }
                 .getOrDefault(NoteSide.LEFT),
             y = json.optInt("y", 0),
-            done = json.optBoolean("done", false)
+            done = json.optBoolean("done", false),
+            floating = json.optBoolean("floating", true)
         )
     }
 }

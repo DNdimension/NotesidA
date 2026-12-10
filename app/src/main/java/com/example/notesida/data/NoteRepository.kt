@@ -46,6 +46,27 @@ class NoteRepository private constructor(context: Context) {
         list.map { if (it.id == id) it.copy(done = true) else it }
     }
 
+    /** 撤销“已完成”状态，重新回到悬浮列表。 */
+    fun markUndone(id: String) = mutate { list ->
+        list.map { if (it.id == id) it.copy(done = false) else it }
+    }
+
+    /** 修改已添加便签的标题、描述和截止/提醒时间。 */
+    fun updateDetails(id: String, title: String, content: String, reminderAt: Long) = mutate { list ->
+        list.map { note ->
+            if (note.id == id) {
+                note.copy(title = title.take(2), content = content, reminderAt = reminderAt)
+            } else {
+                note
+            }
+        }
+    }
+
+    /** 设置便签是否在悬浮窗中显示。 */
+    fun setFloating(id: String, floating: Boolean) = mutate { list ->
+        list.map { note -> if (note.id == id) note.copy(floating = floating) else note }
+    }
+
     fun updatePlacement(id: String, side: NoteSide, y: Int) = mutate { list ->
         list.map { if (it.id == id) it.copy(side = side, y = y) else it }
     }

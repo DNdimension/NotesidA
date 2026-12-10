@@ -27,6 +27,7 @@ import com.example.notesida.reminder.NotificationHelper
 import com.example.notesida.reminder.ReminderScheduler
 import com.example.notesida.ui.overlay.AddButtonContent
 import com.example.notesida.ui.overlay.AddNoteOverlay
+import com.example.notesida.ui.overlay.ConfirmDeleteOverlay
 import com.example.notesida.ui.overlay.FloatingNoteContent
 import com.example.notesida.ui.theme.NotesidATheme
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,7 @@ class FloatingService : Service() {
     private val noteWindows = LinkedHashMap<String, NoteWindow>()
     private var addButton: AddButtonWindow? = null
     private var addOverlay: AddOverlay? = null
+    private var deleteConfirm: DeleteConfirmWindow? = null
 
     private var screenWidth = 0
     private var screenHeight = 0
@@ -110,6 +112,8 @@ class FloatingService : Service() {
         scope.cancel()
         addOverlay?.dismiss()
         addOverlay = null
+        deleteConfirm?.dismiss()
+        deleteConfirm = null
         addButton?.remove()
         addButton = null
         noteWindows.values.toList().forEach { it.remove() }
@@ -132,8 +136,11 @@ class FloatingService : Service() {
         if (!Settings.canDrawOverlays(this)) return
         updateMetrics()
 
-        val active = notes.filter { !it.done }
+        val active = notes.filter { !it.done && it.floating }
         val activeIds = active.map { it.id }.toSet()
+
+        // 便签被删除、完成或关闭悬浮显示后，关闭对应的删除确认层。
+        deleteConfirm?.let { if (it.noteId !in activeIds) hideDeleteConfirm() }
 
         noteWindows.keys.filterNot { it in activeIds }.forEach { removeNoteWindow(it) }
 
@@ -196,7 +203,23 @@ class FloatingService : Service() {
         repo.markDone(id)
     }
 
+    /** 悬浮便签上的删除同样先弹出确认层。 */
+    private fun requestDeleteNote(id: String) {
+        if (deleteConfirm != null) return
+        val note = repo.find(id) ?: return
+        val window = DeleteConfirmWindow(note.id, note.title)
+        deleteConfirm = window
+        window.show()
+    }
+
+    private fun hideDeleteConfirm() {
+        val window = deleteConfirm ?: return
+        deleteConfirm = null
+        window.dismiss()
+    }
+
     private fun deleteNote(id: String) {
+        hideDeleteConfirm()
         val note = repo.find(id) ?: return
         ReminderScheduler.cancel(this, note)
         repo.remove(id)
@@ -242,7 +265,7 @@ class FloatingService : Service() {
                         FloatingNoteContent(
                             note = current,
                             onComplete = { completeNote(noteId) },
-                            onDelete = { deleteNote(noteId) },
+                            onDelete = { requestDeleteNote(noteId) },
                             onDrag = { dx, dy -> onDrag(dx, dy) },
                             onDragEnd = { onDragEnd() },
                             onSizeChanged = { _, _ -> clampAndSnap() }
@@ -389,6 +412,57 @@ class FloatingService : Service() {
                 params.y = params.y.coerceIn(0, (screenHeight - view.height).coerceAtLeast(0))
                 runCatching { windowManager.updateViewLayout(view, params) }
             }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 删除确认窗口（覆盖整个屏幕，先确认再删除）
+    // ---------------------------------------------------------------------
+
+    private inner class DeleteConfirmWindow(
+        val noteId: String,
+        private val title: String
+    ) {
+        val view = ComposeView(this@FloatingService)
+        private val owner = OverlayLifecycleOwner()
+        @Suppress("DEPRECATION")
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+
+        fun show() {
+            attachOwner(view, owner)
+            view.setContent {
+                NotesidATheme(dynamicColor = false) {
+                    ConfirmDeleteOverlay(
+                        title = title,
+                        onCancel = { hideDeleteConfirm() },
+                        onConfirm = {
+                            hideDeleteConfirm()
+                            deleteNote(noteId)
+                        }
+                    )
+                }
+            }
+            windowManager.addView(view, params)
+            view.requestFocus()
+            view.setOnKeyListener { _, keyCode, event ->
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                    hideDeleteConfirm()
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+
+        fun dismiss() {
+            runCatching { windowManager.removeView(view) }
+            owner.destroy()
         }
     }
 

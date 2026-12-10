@@ -49,3 +49,6 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Others
+Android项目学习指南.md

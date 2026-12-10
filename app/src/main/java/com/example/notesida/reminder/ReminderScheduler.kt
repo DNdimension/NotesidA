@@ -16,7 +16,8 @@ object ReminderScheduler {
     const val EXTRA_CONTENT = "extra_content"
 
     fun schedule(context: Context, note: TodoNote) {
-        if (note.reminderAt <= 0L || note.done) {
+        // 已完成、无需提醒或提醒时间已经过去时，不安排闹钟。
+        if (note.reminderAt <= 0L || note.done || note.reminderAt <= System.currentTimeMillis()) {
             cancel(context, note)
             return
         }
